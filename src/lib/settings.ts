@@ -21,6 +21,9 @@ export type Settings = {
   // QRIS STATIS toko (isi QR GoPay Merchant). HP & kasir web menjadikannya QRIS
   // BERNOMINAL saat bayar. Kosong = fitur QR bernominal mati.
   qrisStatic: string;
+  // QRIS CADANGAN (mis. BCA) — dipakai mode "QRIS Statis" di HP (cek bayar manual).
+  // Kosong = mode statis memakai QRIS utama.
+  qrisBackup: string;
 };
 
 const DEFAULTS: Settings = {
@@ -39,6 +42,7 @@ const DEFAULTS: Settings = {
   kasAwal: 250000,
   paymentMethods: "TUNAI,QRIS,TRANSFER,SPLIT",
   qrisStatic: "",
+  qrisBackup: "",
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -60,6 +64,7 @@ export async function getSettings(): Promise<Settings> {
     kasAwal: numOr(map.kasAwal, DEFAULTS.kasAwal),
     paymentMethods: map.paymentMethods || DEFAULTS.paymentMethods,
     qrisStatic: map.qrisStatic ?? DEFAULTS.qrisStatic,
+    qrisBackup: map.qrisBackup ?? DEFAULTS.qrisBackup,
   };
 }
 

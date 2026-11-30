@@ -18,6 +18,7 @@ const ALLOWED = [
   "kasAwal",
   "paymentMethods", // metode bayar yang tampil di kasir (WAJIB di sini, lihat bug shiftHours)
   "qrisStatic", // QRIS statis toko (GoPay Merchant) → QR bernominal di kasir
+  "qrisBackup", // QRIS cadangan (mis. BCA) → mode QRIS Statis di HP
 ] as const;
 
 export async function PUT(req: Request) {
@@ -46,6 +47,11 @@ export async function PUT(req: Request) {
     patch.qrisStatic = patch.qrisStatic.trim();
     const err = patch.qrisStatic ? validateQris(patch.qrisStatic) : null;
     if (err) return NextResponse.json({ error: `QRIS tidak valid: ${err}` }, { status: 400 });
+  }
+  if (patch.qrisBackup !== undefined) {
+    patch.qrisBackup = patch.qrisBackup.trim();
+    const err = patch.qrisBackup ? validateQris(patch.qrisBackup) : null;
+    if (err) return NextResponse.json({ error: `QRIS cadangan tidak valid: ${err}` }, { status: 400 });
   }
   await setSettings(patch as any);
   return NextResponse.json({ ok: true });

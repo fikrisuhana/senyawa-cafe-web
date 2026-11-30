@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { integrationAuth } from "@/lib/integration";
+import { toOrderMode } from "@/lib/table-order";
 
 /**
  * QR meja dari aplikasi PUSAT (timetable) — X-Integration-Key.
@@ -26,5 +27,11 @@ export async function PUT(req: Request) {
     create: { key: "feedbackOn", value: b.feedbackOn ? "1" : "0" },
     update: { value: b.feedbackOn ? "1" : "0" },
   });
+  // orderMode: "off" | "menu" (lihat menu saja) | "order" (bisa pesan). Disimpan "0" | "menu" | "1".
+  if (b.orderMode !== undefined) {
+    const m = toOrderMode(b.orderMode);
+    const value = m === "order" ? "1" : m === "menu" ? "menu" : "0";
+    await prisma.setting.upsert({ where: { key: "orderOn" }, create: { key: "orderOn", value }, update: { value } });
+  }
   return NextResponse.json({ ok: true, tables: list.length });
 }

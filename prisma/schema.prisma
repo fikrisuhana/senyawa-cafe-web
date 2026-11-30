@@ -357,6 +357,7 @@ model DiningTable {
   active    Boolean    @default(true)
   updatedAt DateTime   @updatedAt
   feedbacks Feedback[]
+  orders    TableOrder[]
 }
 
 // Kritik & saran ANONIM — ditarik timetable (yang menandai status & kirim Telegram).
@@ -370,5 +371,28 @@ model Feedback {
   ipHash    String       @default("")
   createdAt DateTime     @default(now())
 
+  @@index([createdAt])
+}
+
+// PESAN DARI MEJA (self-order lewat QR meja yang sama). Pelanggan pesan → tablet kasir
+// "penerima" otomatis menerima (jadi bill Pending + cetak tiket) → bayar di kasir.
+// Status: BARU → DITERIMA → SELESAI (dibayar) | DITOLAK (kasir) | BATAL (pelanggan).
+model TableOrder {
+  id         String       @id @default(cuid())
+  code       String // nomor antrean harian, mis. "07"
+  tableId    String?
+  table      DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  name       String       @default("") // nama panggilan (opsional; wajib di QR umum)
+  note       String       @default("")
+  items      Json // [{menuId, name, variants[], extra, unitPrice, qty, note}]
+  total      Int          @default(0)
+  status     String       @default("BARU")
+  reason     String       @default("")
+  acceptedBy String       @default("")
+  ipHash     String       @default("")
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([status])
   @@index([createdAt])
 }

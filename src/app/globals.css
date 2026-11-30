@@ -111,3 +111,7 @@ body {
     display: none !important;
   }
 }
+
+/* Scroll tetap jalan, bilah scroll disembunyikan (chip kategori menu QR). */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { ShoppingBag } from "lucide-react";
 
 const FACES = [
   { v: 1, e: "😞", t: "Kecewa" },
@@ -105,13 +104,6 @@ export default function FeedbackForm({ token }: { token: string }) {
       >
         {busy ? "Mengirim…" : "Kirim masukan"}
       </button>
-
-      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-stone-300 p-4 text-sm text-stone-500">
-        <ShoppingBag className="h-5 w-5 shrink-0 text-amber-700" />
-        <span>
-          <b className="text-stone-700">Pesan dari meja</b> — segera hadir. Nanti cukup scan QR ini untuk pesan & bayar.
-        </span>
-      </div>
     </div>
   );
 }

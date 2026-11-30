@@ -345,3 +345,30 @@ model CashClosing {
 
   @@index([businessDate])
 }
+
+// ===== QR MEJA (diatur dari aplikasi pusat/timetable) =====
+// Pelanggan scan QR → /m/<token> di domain outlet ini. Sekarang: kritik & saran anonim;
+// nanti QR yang sama dipakai pesan dari meja. Daftar meja dikirim timetable.
+model DiningTable {
+  id        String     @id @default(cuid())
+  token     String     @unique
+  number    Int // 0 = QR umum (master)
+  label     String     @default("")
+  active    Boolean    @default(true)
+  updatedAt DateTime   @updatedAt
+  feedbacks Feedback[]
+}
+
+// Kritik & saran ANONIM — ditarik timetable (yang menandai status & kirim Telegram).
+model Feedback {
+  id        String       @id @default(cuid())
+  tableId   String?
+  table     DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  rating    Int?
+  topic     String       @default("Lainnya")
+  message   String       @default("")
+  ipHash    String       @default("")
+  createdAt DateTime     @default(now())
+
+  @@index([createdAt])
+}

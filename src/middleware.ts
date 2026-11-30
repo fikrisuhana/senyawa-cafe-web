@@ -13,6 +13,8 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/integrations/") || // dikunci X-Integration-Key di route-nya
     pathname.startsWith("/api/app/") || // cek versi & unduh APK aplikasi HP (publik)
+    pathname.startsWith("/m/") || // halaman QR meja pelanggan (kritik & saran, nanti pesan) — publik
+    pathname.startsWith("/api/public/") || // kiriman dari halaman QR meja (anti-spam di route)
     pathname === "/favicon.ico" ||
     pathname === "/icon.svg" ||
     pathname === "/manifest.webmanifest"

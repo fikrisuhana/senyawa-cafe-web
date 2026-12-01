@@ -29,7 +29,8 @@ model MenuItem {
   name          String         @unique
   category      String         @default("LAINNYA")
   price         Int            @default(0)
-  cost          Int            @default(0) // modal (opsional, untuk hitung untung)
+  cost          Int            @default(0) // modal MANUAL (opsional, untuk hitung untung)
+  costMode      String         @default("MANUAL") // MANUAL (pakai cost) | AUTO (resep × harga bahan saat transaksi)
   active        Boolean        @default(true)
   sortOrder     Int            @default(0)
   stocks        MenuStock[] // bahan/kemasan yang dipakai (bisa lebih dari satu)
@@ -83,6 +84,10 @@ model Packaging {
   buyFactor    Int                  @default(1)
   stock        Int                  @default(0)
   minStock     Int                  @default(0)
+  // HARGA per SATUAN DASAR (mis. Rp/ml): avgCost = rata-rata tertimbang belanja (otomatis),
+  // costManual = diisi pusat (menimpa otomatis). Dipakai HPP otomatis & nilai barang dibuang.
+  avgCost      Float                @default(0)
+  costManual   Float?
   updatedAt    DateTime             @updatedAt
   menuStocks   MenuStock[]
   optionStocks VariantOptionStock[]
@@ -399,4 +404,22 @@ model TableOrder {
 
   @@index([status])
   @@index([createdAt])
+}
+
+// BARANG DIBUANG (basi/rusak/tumpah/kedaluwarsa) — dicatat dari pusat (timetable). Stok berkurang,
+// nilai = qty × harga bahan saat itu (masuk laporan laba versi HPP).
+model Waste {
+  id            String   @id @default(cuid())
+  businessDate  String
+  packagingName String
+  qty           Int // satuan dasar
+  unit          String   @default("pcs")
+  unitCost      Float    @default(0)
+  value         Int      @default(0)
+  reason        String   @default("Basi")
+  note          String?
+  userName      String?
+  createdAt     DateTime @default(now())
+
+  @@index([businessDate])
 }

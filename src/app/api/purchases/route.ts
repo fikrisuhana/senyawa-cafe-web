@@ -6,6 +6,7 @@ import { businessDateKey } from "@/lib/bizday";
 import { syncOpsToSheet, uploadNotaToDrive } from "@/lib/gsheet";
 import { autoBuyFactor } from "@/lib/units";
 import { BAHAN_LOCKED_MSG, bahanManaged } from "@/lib/menu-sync";
+import { refreshAvgCost } from "@/lib/cost";
 
 const NOTA_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
 const NOTA_MAX = 8 * 1024 * 1024; // 8MB
@@ -146,6 +147,7 @@ export async function POST(req: Request) {
   }
 
   void syncOpsToSheet(); // mirror ke Google Sheet (tab Belanja + Restok_Log + Rekap_Harian)
+  void refreshAvgCost().catch(() => null); // harga rata-rata bahan ikut berubah
   return NextResponse.json({ ok: true, id: p.id, total, notaUrl, notaName, notaWarning });
 }
 
@@ -194,6 +196,7 @@ export async function PUT(req: Request) {
 
   const p = await prisma.purchase.update({ where: { id }, data });
   void syncOpsToSheet();
+  void refreshAvgCost().catch(() => null); // harga rata-rata bahan ikut berubah
   return NextResponse.json({ ok: true, id: p.id, total: p.total });
 }
 
@@ -241,6 +244,7 @@ export async function DELETE(req: Request) {
   // 3. Hapus catatan belanja
   await prisma.purchase.delete({ where: { id } });
   void syncOpsToSheet();
+  void refreshAvgCost().catch(() => null);
   return NextResponse.json({ ok: true });
 }
 

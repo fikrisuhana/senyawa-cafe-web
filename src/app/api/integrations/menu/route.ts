@@ -48,8 +48,12 @@ export async function PUT(req: Request) {
   const renames = Array.isArray(b?.renames)
     ? b.renames.map((r: Record<string, unknown>) => ({ from: String(r?.from || "").trim(), to: String(r?.to || "").trim() }))
     : [];
+  // Bahan yang dilepas pusat dari outlet ini (tidak dipakai di sini) → dihapus dari kasir.
+  const removePackagings: string[] = Array.isArray(b?.removePackagings)
+    ? [...new Set<string>(b.removePackagings.map((n: unknown) => String(n || "").trim()).filter(Boolean))].slice(0, 500)
+    : [];
   const dryRun = b?.dryRun === true;
-  const stats = await applyMenu(items, packagings, { dryRun, renames });
+  const stats = await applyMenu(items, packagings, { dryRun, renames, removePackagings });
   // vouchers ada di kiriman (boleh kosong) = voucher diatur pusat.
   const vStats = Array.isArray(b?.vouchers) ? await applyVouchers(cleanVouchers(b.vouchers), { dryRun }) : null;
   if (!dryRun && stats.created || stats.updated || stats.deactivated) void syncCatalogToSheet();

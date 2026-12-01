@@ -239,7 +239,7 @@ class DryRun extends Error {}
 export async function applyMenu(
   items: MenuItemIn[],
   packagings: PackagingIn[],
-  opts: { dryRun?: boolean; renames?: RenameIn[] } = {},
+  opts: { dryRun?: boolean; renames?: RenameIn[]; removePackagings?: string[] } = {},
 ) {
   const stats = {
     created: 0,
@@ -249,6 +249,8 @@ export async function applyMenu(
     packagingCreated: 0,
     packagingUpdated: 0,
     packagingRenamed: 0,
+    packagingRemoved: 0,
+    packagingKept: [] as string[], // diminta dilepas tapi masih dipakai menu AKTIF di outlet ini
     changedNames: [] as string[],
   };
   try {
@@ -384,6 +386,22 @@ export async function applyMenu(
       if (extra.length) {
         await tx.menuItem.updateMany({ where: { id: { in: extra } }, data: { active: false } });
         stats.deactivated = extra.length;
+      }
+
+      // 4) Bahan yang DILEPAS pusat dari outlet ini → hapus (resep menu nonaktif & riwayat stoknya ikut terhapus).
+      //    Kalau masih dipakai menu AKTIF di sini, dibiarkan (dilaporkan ke pusat).
+      for (const name of opts.removePackagings || []) {
+        const p = await tx.packaging.findUnique({ where: { name } });
+        if (!p) continue;
+        const usedActive =
+          (await tx.menuStock.count({ where: { packagingId: p.id, menuItem: { active: true } } })) +
+          (await tx.variantOptionStock.count({ where: { packagingId: p.id, option: { group: { menuItem: { active: true } } } } }));
+        if (usedActive) {
+          stats.packagingKept.push(name);
+          continue;
+        }
+        await tx.packaging.delete({ where: { id: p.id } });
+        stats.packagingRemoved++;
       }
 
       // Uji coba: hitung saja, semua tulisan di atas dibatalkan (rollback).

@@ -4,6 +4,7 @@ import { integrationAuth } from "@/lib/integration";
 import { getSettings } from "@/lib/settings";
 import { businessDateKey } from "@/lib/bizday";
 import { syncOpsToSheet, uploadNotaToDrive } from "@/lib/gsheet";
+import { refreshAvgCost } from "@/lib/cost";
 
 /**
  * BELANJA dari aplikasi pusat (timetable) — X-Integration-Key. Sama efeknya dengan
@@ -139,6 +140,7 @@ export async function POST(req: Request) {
     restocked = delta;
   }
   void syncOpsToSheet();
+  void refreshAvgCost().catch(() => null); // harga rata-rata bahan ikut berubah
   return NextResponse.json({ ok: true, id: p.id, total: p.total, businessDate, restocked, notaUrl, warning });
 }
 
@@ -159,5 +161,6 @@ export async function DELETE(req: Request) {
     await tx.purchase.delete({ where: { id } });
   });
   void syncOpsToSheet();
+  void refreshAvgCost().catch(() => null);
   return NextResponse.json({ ok: true });
 }

@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { businessDateKey } from "@/lib/bizday";
 import { shiftRanges, shiftNameForHour } from "@/lib/shifts";
 import { SPLIT, parseSplit, payParts, type PayPart } from "@/lib/payments";
+import { priceMap, recipeCost } from "@/lib/cost";
 
 type InItem = { id: string; qty: number; optionIds?: string[]; note?: string };
 
@@ -120,6 +121,8 @@ export async function POST(req: Request) {
   // Shift dari jam JUAL asli (Setting shiftHours, mis. Pagi 8-16 / Malam 16-24).
   const shift = shiftNameForHour(soldAt.getHours(), await shiftRanges());
 
+  // Harga bahan (per satuan dasar) untuk menu ber-HPP otomatis.
+  const prices = await priceMap();
   try {
     const result = await prisma.$transaction(async (tx) => {
       // Ambil menu + semua bahan/stok + varian
@@ -155,12 +158,17 @@ export async function POST(req: Request) {
         const variantLabel = chosen.length ? chosen.map((o) => o.name).join(", ") : null;
 
         gross += unitPrice * qty;
-        costTotal += m.cost * qty;
+        // HPP: MANUAL = isian menu; AUTO = resep × harga bahan SAAT INI (dikunci di transaksi ini).
+        const unitCost =
+          m.costMode === "AUTO"
+            ? recipeCost(m.stocks, chosen.flatMap((o) => ((o as any).stocks || []) as { packagingId: string; qty: number }[]), prices).cost
+            : m.cost;
+        costTotal += unitCost * qty;
         txItems.push({
           name: m.name,
           category: m.category,
           price: unitPrice,
-          cost: m.cost,
+          cost: unitCost,
           qty,
           subtotal: unitPrice * qty,
           variants: variantLabel,

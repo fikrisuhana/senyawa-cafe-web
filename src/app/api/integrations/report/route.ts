@@ -28,6 +28,9 @@ type Day = {
   kasMasuk: number;
   kasKeluar: number;
   belanja: number;
+  belanjaBahan: number; // bagian belanja yang menambah stok bahan (jadi persediaan di laporan versi HPP)
+  waste: number; // nilai barang dibuang (qty × harga bahan)
+  zeroCost: number; // porsi terjual yang HPP-nya Rp0 (menu belum punya HPP)
   gaji: number;
   biayaLain: number;
 };
@@ -46,6 +49,9 @@ const emptyDay = (date: string): Day => ({
   kasMasuk: 0,
   kasKeluar: 0,
   belanja: 0,
+  belanjaBahan: 0,
+  waste: 0,
+  zeroCost: 0,
   gaji: 0,
   biayaLain: 0,
 });
@@ -59,7 +65,7 @@ export async function GET(req: Request) {
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) return NextResponse.json({ error: "from/to wajib YYYY-MM-DD" }, { status: 400 });
   const bd = { gte: from, lte: to };
 
-  const [txs, voids, entries, purchases, packs, settings, closings] = await Promise.all([
+  const [txs, voids, entries, purchases, packs, settings, closings, wastes] = await Promise.all([
     prisma.transaction.findMany({
       where: { businessDate: bd, status: { not: "VOID" } },
       select: {
@@ -70,16 +76,20 @@ export async function GET(req: Request) {
         costTotal: true,
         payment: true,
         payments: true,
-        items: { select: { name: true, category: true, qty: true, subtotal: true } },
+        items: { select: { name: true, category: true, qty: true, subtotal: true, cost: true } },
       },
     }),
     prisma.transaction.groupBy({ by: ["businessDate"], where: { businessDate: bd, status: "VOID" }, _count: true }),
     prisma.cashEntry.findMany({ where: { businessDate: bd }, select: { businessDate: true, type: true, amount: true } }),
-    prisma.purchase.findMany({ where: { businessDate: bd }, select: { businessDate: true, category: true, total: true } }),
+    prisma.purchase.findMany({ where: { businessDate: bd }, select: { id: true, businessDate: true, category: true, total: true } }),
     prisma.packaging.findMany({ select: { name: true, unit: true, stock: true, minStock: true }, orderBy: { name: "asc" } }),
     getSettings(),
     prisma.cashClosing.findMany({ where: { businessDate: bd }, orderBy: { createdAt: "asc" } }),
+    prisma.waste.findMany({ where: { businessDate: bd }, select: { businessDate: true, value: true } }),
   ]);
+  const restocked = new Set(
+    (await prisma.stockMovement.findMany({ where: { type: "RESTOCK", transactionId: { in: purchases.map((p) => p.id) } }, select: { transactionId: true } })).map((m) => m.transactionId),
+  );
 
   const days = new Map<string, Day>();
   const day = (d: string) => days.get(d) || (days.set(d, emptyDay(d)), days.get(d)!);
@@ -95,6 +105,7 @@ export async function GET(req: Request) {
     d.cost += t.costTotal;
     for (const p of payParts(t)) d[bucketOf(p.method)] += p.amount;
     for (const it of t.items) {
+      if (!it.cost) d.zeroCost += it.qty;
       const cat = it.category || "LAINNYA";
       const x = items.get(it.name) || { name: it.name, category: cat, qty: 0, omzet: 0 };
       x.qty += it.qty;
@@ -115,8 +126,12 @@ export async function GET(req: Request) {
     const d = day(p.businessDate);
     if (p.category === "GAJI") d.gaji += p.total;
     else if (p.category === "LAIN") d.biayaLain += p.total;
-    else d.belanja += p.total;
+    else {
+      d.belanja += p.total;
+      if (restocked.has(p.id)) d.belanjaBahan += p.total;
+    }
   }
+  for (const w of wastes) day(w.businessDate).waste += w.value;
 
   return NextResponse.json({
     ok: true,

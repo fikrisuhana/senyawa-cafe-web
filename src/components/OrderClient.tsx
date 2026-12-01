@@ -257,8 +257,8 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 function PickSheet({ m, onClose, onAdd }: { m: PublicMenu; onClose: () => void; onAdd: (ids: string[], qty: number, note: string) => void }) {
-  // Grup SINGLE wajib → otomatis pilih opsi pertama (sama seperti kasir).
-  const [sel, setSel] = useState<string[]>(() => m.groups.filter((g) => g.type !== "MULTI" && g.required).map((g) => g.options[0].id));
+  // Grup pilih-satu → otomatis opsi pertama (sama seperti kasir: Hot / Normal), pelanggan tinggal ganti.
+  const [sel, setSel] = useState<string[]>(() => m.groups.filter((g) => g.type !== "MULTI").map((g) => g.options[0].id));
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const price = m.price + m.groups.flatMap((g) => g.options).filter((o) => sel.includes(o.id)).reduce((s, o) => s + o.priceDelta, 0);

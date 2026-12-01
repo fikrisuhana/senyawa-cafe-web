@@ -28,7 +28,7 @@ export default async function MejaPage({ params }: { params: Promise<{ token: st
       <MejaShell footer={mode === "order" ? "Pesan & kritik dari QR ini langsung sampai ke kasir." : "Kritik & saran dari QR ini langsung dibaca pengelola."}>
         <div className="mt-8">
           <h1 className="text-[28px] font-bold leading-tight tracking-tight">Halo! Mau ngapain nih?</h1>
-          <p className="mt-1 text-sm text-stone-500">{mode === "order" ? "Pesan dari meja tanpa antre, bayarnya nanti di kasir." : "Intip menu dulu, pesannya langsung ke kasir ya."}</p>
+          <p className="mt-1 text-sm text-stone-500">{mode === "order" ? "Pesan dari meja tanpa antre, bayar QRIS atau di kasir." : "Intip menu dulu, pesannya langsung ke kasir ya."}</p>
         </div>
         <div className="mt-6 space-y-3">
           <Link href={`/m/${token}/pesan`} className="flex items-center gap-4 rounded-3xl bg-emerald-900 p-5 text-white shadow-lg shadow-emerald-900/20 active:scale-[.98]">

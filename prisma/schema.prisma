@@ -389,6 +389,10 @@ model TableOrder {
   status     String       @default("BARU")
   reason     String       @default("")
   acceptedBy String       @default("")
+  payMethod  String       @default("") // pilihan pelanggan: "" | KASIR | QRIS (bayar online)
+  intentId   String? // tagihan QRIS (PaymentIntent) kalau bayar online
+  paidAt     DateTime? // lunas online (QRIS terdeteksi / ditandai kasir)
+  paidVia    String       @default("") // mis. QRIS-NOTIF, QRIS-MANUAL
   ipHash     String       @default("")
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt

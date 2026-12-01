@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import type { PublicMenu } from "@/lib/table-order";
 
 type Line = { key: string; menuId: string; name: string; optionIds: string[]; variants: string[]; unitPrice: number; qty: number; note: string };
@@ -104,7 +105,7 @@ export default function OrderClient({ token, needName, menu, viewOnly = false }:
   return (
     <div className="mt-5 pb-28">
       <h1 className="text-[26px] font-bold leading-tight tracking-tight">{viewOnly ? "Menu kami" : "Mau pesan apa?"}</h1>
-      <p className="mt-0.5 text-sm text-stone-500">{viewOnly ? "Sudah nemu yang cocok? Pesan & bayar langsung di kasir ya." : "Pilih menu, kirim, bayarnya nanti di kasir."}</p>
+      <p className="mt-0.5 text-sm text-stone-500">{viewOnly ? "Sudah nemu yang cocok? Pesan & bayar langsung di kasir ya." : "Pilih menu, kirim, lalu bayar QRIS atau di kasir."}</p>
 
       {cats.length > 1 && (
         <div className="no-scrollbar sticky top-0 z-10 -mx-5 mt-4 flex gap-2 overflow-x-auto bg-[#f6f2ea]/95 px-5 py-2 backdrop-blur">
@@ -219,7 +220,7 @@ export default function OrderClient({ token, needName, menu, viewOnly = false }:
             <span>Total</span>
             <span>{rp(total)}</span>
           </div>
-          <p className="text-xs text-stone-500">Bayar di kasir setelah pesanan diterima (tunai / QRIS).</p>
+          <p className="text-xs text-stone-500">Setelah kirim, pilih bayar QRIS sekarang atau bayar di kasir.</p>
           {err && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">{err}</p>}
           <button
             onClick={submit}
@@ -322,17 +323,26 @@ function PickSheet({ m, onClose, onAdd }: { m: PublicMenu; onClose: () => void; 
   );
 }
 
-const STEPS = [
-  { k: "BARU", t: "Terkirim", d: "Menunggu kasir menerima pesananmu…" },
-  { k: "DITERIMA", t: "Diterima", d: "Pesananmu sedang dibuat. Bayar di kasir ya." },
-  { k: "SELESAI", t: "Lunas", d: "Sudah dibayar. Selamat menikmati! ☕" },
-];
+type Pay = Status & {
+  payMethod: string;
+  paid: boolean;
+  paidAmount: number | null;
+  qris: { payload: string | null; amount: number; status: string; expiresAt: string } | null;
+};
 
+/**
+ * Setelah kirim: langsung "Terkirim" (tak perlu nunggu kasir), lalu pilih bayar:
+ * QRIS sekarang (tagihan bernominal, lunas terdeteksi otomatis) atau datang ke kasir.
+ */
 function OrderStatus({ id, onNew }: { id: string; onNew: () => void }) {
-  const [s, setS] = useState<Status | null>(null);
+  const [s, setS] = useState<Pay | null>(null);
   const [gone, setGone] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [img, setImg] = useState("");
+  const [now, setNow] = useState(Date.now());
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const done = !!s && (s.paid || ["SELESAI", "DITOLAK", "BATAL"].includes(s.status));
 
   useEffect(() => {
     let stop = false;
@@ -342,24 +352,35 @@ function OrderStatus({ id, onNew }: { id: string; onNew: () => void }) {
       if (r.status === 404) return setGone(true);
       const j = await r.json().catch(() => null);
       if (j?.ok) setS(j);
-      if (j && ["SELESAI", "DITOLAK", "BATAL"].includes(j.status) && timer.current) clearInterval(timer.current);
     }
     load();
-    timer.current = setInterval(load, 5000);
+    timer.current = setInterval(load, 4000);
     return () => {
       stop = true;
       if (timer.current) clearInterval(timer.current);
     };
   }, [id]);
+  useEffect(() => {
+    if (done && timer.current) clearInterval(timer.current);
+  }, [done]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const payload = s?.qris?.payload || "";
+  useEffect(() => {
+    if (!payload) return setImg("");
+    QRCode.toDataURL(payload, { width: 560, margin: 2, errorCorrectionLevel: "M" }).then(setImg).catch(() => setImg(""));
+  }, [payload]);
 
-  async function cancel() {
-    if (!confirm("Batalkan pesanan ini?")) return;
-    setBusy(true);
-    const r = await fetch(`/api/public/order/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
-    const j = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (!r.ok) return alert(j.error || "Gagal membatalkan");
-    setS((x) => (x ? { ...x, status: "BATAL" } : x));
+  async function act(action: "pay_qris" | "pay_kasir") {
+    setBusy(action);
+    setErr("");
+    const r = await fetch(`/api/public/order/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    setBusy("");
+    if (!r || !r.ok) return setErr(j.error || "Gagal, coba lagi");
+    setS(j);
   }
 
   if (gone)
@@ -369,16 +390,21 @@ function OrderStatus({ id, onNew }: { id: string; onNew: () => void }) {
         <button onClick={onNew} className="mt-4 rounded-2xl bg-emerald-900 px-5 py-3 font-semibold text-white">Pesan lagi</button>
       </div>
     );
-  if (!s) return <p className="mt-10 text-center text-sm text-stone-500">Memuat status…</p>;
+  if (!s) return <p className="mt-10 text-center text-sm text-stone-500">Memuat…</p>;
 
   const failed = s.status === "DITOLAK" || s.status === "BATAL";
-  const idx = STEPS.findIndex((x) => x.k === s.status);
+  const paid = s.paid || s.status === "SELESAI";
+  const q = s.qris;
+  const left = q ? Math.max(0, Math.floor((new Date(q.expiresAt).getTime() - now) / 1000)) : 0;
+  const qrLive = !!(q && q.status === "PENDING" && q.payload && left > 0);
+
   return (
     <div className="mt-6 space-y-4">
-      <div className="rounded-3xl bg-emerald-900 p-6 text-center text-white shadow-lg shadow-emerald-900/20">
+      <div className={`rounded-3xl p-6 text-center text-white shadow-lg ${failed ? "bg-stone-500" : "bg-emerald-900 shadow-emerald-900/20"}`}>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">Nomor pesanan</p>
         <p className="mt-1 text-6xl font-bold tracking-tight">#{s.code}</p>
         {s.name && <p className="mt-1 text-sm text-emerald-100">a.n. {s.name}</p>}
+        {!failed && <p className="mt-3 inline-block rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">✓ Pesanan terkirim ke kasir</p>}
       </div>
 
       {failed ? (
@@ -386,27 +412,78 @@ function OrderStatus({ id, onNew }: { id: string; onNew: () => void }) {
           <p className="text-lg font-bold text-amber-900">{s.status === "BATAL" ? "Pesanan dibatalkan" : "Pesanan tidak bisa diproses"}</p>
           {s.reason && <p className="mt-1 text-sm text-amber-800">{s.reason}</p>}
         </div>
+      ) : paid ? (
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+          <p className="text-4xl">✅</p>
+          <p className="mt-1 text-xl font-bold text-emerald-900">Lunas{s.paidAmount ? ` · ${rp(s.paidAmount)}` : ""}</p>
+          <p className="mt-1 text-sm text-emerald-800">Pesananmu sedang dibuat. Tunggu di meja ya, nanti diantar / dipanggil ☕</p>
+        </div>
+      ) : s.payMethod === "QRIS" && q ? (
+        <div className="rounded-3xl border border-stone-200 bg-white p-5 text-center">
+          <p className="text-sm font-semibold text-stone-500">Bayar pakai QRIS</p>
+          <p className="mt-0.5 text-3xl font-bold">{rp(q.amount)}</p>
+          {q.amount !== s.total && <p className="text-xs text-stone-500">sudah termasuk kode unik {rp(q.amount - s.total)} — bayar PAS nominal ini</p>}
+          {qrLive && img ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img} alt="QRIS" className="mx-auto mt-3 w-64 rounded-2xl ring-1 ring-stone-200" />
+              <p className="mt-2 text-xs text-stone-500">
+                Berlaku {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · GoPay, OVO, Dana, ShopeePay, m-banking
+              </p>
+              <a href={img} download={`QRIS-pesanan-${s.code}.png`} className="mt-3 inline-block w-full rounded-2xl bg-emerald-900 py-3 font-semibold text-white active:scale-[.98]">
+                Simpan gambar QR
+              </a>
+              <p className="mt-2 text-left text-xs text-stone-500">
+                Bayar dari HP ini: simpan QR → buka aplikasi pembayaran → <b>Scan</b> → pilih gambar dari galeri. Layar ini berubah <b>Lunas</b> sendiri setelah pembayaran masuk.
+              </p>
+            </>
+          ) : (
+            <div className="mt-3 rounded-2xl bg-stone-50 p-4 text-sm text-stone-600">
+              QR sudah kedaluwarsa.
+              <button onClick={() => act("pay_qris")} disabled={!!busy} className="mt-2 block w-full rounded-2xl bg-emerald-900 py-3 font-semibold text-white">
+                {busy === "pay_qris" ? "Membuat…" : "Buat QR baru"}
+              </button>
+            </div>
+          )}
+          <button onClick={() => act("pay_kasir")} disabled={!!busy} className="mt-3 text-sm font-semibold text-stone-500">
+            Ganti: bayar di kasir aja
+          </button>
+          <p className="mt-1 text-[11px] text-stone-400">Sudah bayar tapi belum berubah? Tunjukkan bukti bayar & nomor #{s.code} ke kasir.</p>
+        </div>
+      ) : s.payMethod === "KASIR" ? (
+        <div className="rounded-3xl border border-stone-200 bg-white p-5 text-center">
+          <p className="text-3xl">🧾</p>
+          <p className="mt-1 text-lg font-bold">Bayar di kasir</p>
+          <p className="mt-1 text-sm text-stone-600">
+            Datang ke kasir, sebut nomor <b>#{s.code}</b> · <b>{rp(s.total)}</b>. Bisa tunai atau QRIS.
+          </p>
+          <button onClick={() => act("pay_qris")} disabled={!!busy} className="mt-3 text-sm font-semibold text-emerald-800">
+            {busy === "pay_qris" ? "Membuat QR…" : "Ganti: bayar QRIS sekarang"}
+          </button>
+        </div>
       ) : (
         <div className="rounded-3xl border border-stone-200 bg-white p-5">
-          <ol className="space-y-4">
-            {STEPS.map((st, i) => (
-              <li key={st.k} className="flex gap-3">
-                <span
-                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                    i < idx ? "bg-emerald-700 text-white" : i === idx ? "bg-emerald-900 text-white ring-4 ring-emerald-900/15" : "bg-stone-100 text-stone-400"
-                  }`}
-                >
-                  {i < idx ? "✓" : i + 1}
-                </span>
-                <span>
-                  <span className={`block font-bold ${i <= idx ? "text-stone-900" : "text-stone-400"}`}>{st.t}</span>
-                  {i === idx && <span className="block text-sm text-stone-600">{st.d}</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <p className="text-center text-lg font-bold">Mau bayar gimana?</p>
+          <p className="text-center text-sm text-stone-500">Total {rp(s.total)}</p>
+          <div className="mt-4 grid gap-2">
+            <button onClick={() => act("pay_qris")} disabled={!!busy} className="flex items-center gap-3 rounded-2xl bg-emerald-900 p-4 text-left text-white active:scale-[.98] disabled:opacity-60">
+              <span className="text-2xl">📱</span>
+              <span className="flex-1">
+                <span className="block font-bold">{busy === "pay_qris" ? "Membuat QR…" : "Bayar sekarang · QRIS"}</span>
+                <span className="block text-xs text-emerald-100/80">GoPay, OVO, Dana, m-banking — langsung lunas</span>
+              </span>
+            </button>
+            <button onClick={() => act("pay_kasir")} disabled={!!busy} className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-left active:scale-[.98] disabled:opacity-60">
+              <span className="text-2xl">🧾</span>
+              <span className="flex-1">
+                <span className="block font-bold">Bayar di kasir</span>
+                <span className="block text-xs text-stone-500">Tunai / QRIS, sebut nomor pesanan</span>
+              </span>
+            </button>
+          </div>
         </div>
       )}
+      {err && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">{err}</p>}
 
       <div className="rounded-3xl border border-stone-200 bg-white p-5">
         {s.items.map((it, i) => (
@@ -425,16 +502,10 @@ function OrderStatus({ id, onNew }: { id: string; onNew: () => void }) {
         </div>
       </div>
 
-      {s.status === "BARU" && (
-        <button onClick={cancel} disabled={busy} className="w-full py-2 text-sm font-semibold text-stone-500">
-          Batalkan pesanan
-        </button>
-      )}
-      {s.status !== "BARU" && (
-        <button onClick={onNew} className="w-full rounded-2xl border border-emerald-900 py-3.5 font-semibold text-emerald-900 active:scale-[.98]">
-          Pesan lagi
-        </button>
-      )}
+      <button onClick={onNew} className="w-full rounded-2xl border border-emerald-900 py-3.5 font-semibold text-emerald-900 active:scale-[.98]">
+        Pesan lagi
+      </button>
+      <p className="text-center text-[11px] text-stone-400">Mau ubah / batal? Bilang langsung ke kasir ya.</p>
     </div>
   );
 }

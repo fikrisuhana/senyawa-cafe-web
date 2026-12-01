@@ -95,6 +95,17 @@ export async function orderEnabled(): Promise<boolean> {
   return (await orderMode()) === "order";
 }
 
+/** Tagihan QRIS pesanan meja yang sudah LUNAS (terdeteksi HP master / ditandai kasir) → tandai pesanan lunas. */
+export async function syncOrderPayments() {
+  const rows = await prisma.tableOrder.findMany({ where: { intentId: { not: null }, paidAt: null }, select: { id: true, intentId: true } });
+  if (!rows.length) return;
+  const paid = await prisma.paymentIntent.findMany({ where: { id: { in: rows.map((r) => r.intentId!) }, status: "PAID" } });
+  for (const it of paid) {
+    const o = rows.find((r) => r.intentId === it.id);
+    if (o) await prisma.tableOrder.update({ where: { id: o.id }, data: { paidAt: it.paidAt || new Date(), paidVia: `QRIS-${it.paidVia || "?"}`, payMethod: "QRIS" } });
+  }
+}
+
 /** Pesanan BARU yang 3 jam tak diterima kasir → BATAL otomatis (dipanggil saat daftar dibaca). */
 export async function expireOldOrders() {
   await prisma.tableOrder.updateMany({
@@ -114,6 +125,9 @@ export function orderDto(o: {
   status: string;
   reason: string;
   acceptedBy: string;
+  payMethod?: string;
+  paidAt?: Date | null;
+  paidVia?: string;
   createdAt: Date;
   updatedAt: Date;
   table?: { number: number; label: string; token: string } | null;
@@ -128,6 +142,10 @@ export function orderDto(o: {
     status: o.status,
     reason: o.reason,
     acceptedBy: o.acceptedBy,
+    payMethod: o.payMethod || "",
+    paid: !!o.paidAt,
+    paidAt: o.paidAt ? o.paidAt.toISOString() : null,
+    paidVia: o.paidVia || "",
     tableNumber: o.table?.number ?? null,
     tableLabel: o.table ? o.table.label || (o.table.number === 0 ? "QR Umum" : `Meja ${o.table.number}`) : "—",
     token: o.table?.token ?? null,

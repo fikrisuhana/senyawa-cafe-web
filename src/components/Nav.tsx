@@ -114,21 +114,16 @@ export default function Nav({
     }
   }
 
+  // Logo saja — nama toko panjang (mis. "Ruang Senyawa Karangmoncol") nabrak header.
   const Brand = (
-    <div className="flex w-full min-w-0 items-center gap-3 overflow-hidden px-6">
-      <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm font-bold shrink-0 overflow-hidden">
+    <div className="flex items-center px-6" title={storeName}>
+      <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0 overflow-hidden">
         {logoImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoImage} alt="logo" className="h-full w-full object-cover" />
+          <img src={logoImage} alt={storeName} className="h-full w-full object-cover" />
         ) : (
-          <Coffee className="w-4 h-4" />
+          <Coffee className="w-5 h-5" />
         )}
-      </div>
-      <div className="min-w-0 flex-1">
-        {/* Nama toko panjang (mis. "Ruang Senyawa Kaligondang") dibungkus maks 2 baris, gak nabrak header. */}
-        <span className="font-bold text-slate-900 text-[15px] tracking-tight leading-snug line-clamp-2 break-words">
-          {storeName}
-        </span>
       </div>
     </div>
   );
@@ -209,7 +204,7 @@ export default function Nav({
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
         <div className="flex h-14 items-center justify-between px-4 border-b border-slate-100">
           <div className="flex items-center space-x-2.5">
-            <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs">
+            <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs overflow-hidden" title={storeName}>
               {logoImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={logoImage} alt="logo" className="h-full w-full object-cover rounded-lg" />
@@ -217,7 +212,6 @@ export default function Nav({
                 <Coffee className="w-3.5 h-3.5" />
               )}
             </div>
-            <span className="font-bold text-slate-900 text-sm truncate">{storeName}</span>
           </div>
 
           <div className="flex items-center space-x-2">

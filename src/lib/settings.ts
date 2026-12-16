@@ -24,6 +24,10 @@ export type Settings = {
   // QRIS CADANGAN (mis. BCA) — dipakai mode "QRIS Statis" di HP (cek bayar manual).
   // Kosong = mode statis memakai QRIS utama.
   qrisBackup: string;
+  // ALAT PANGGIL (pager) yang dibawa pelanggan: nomor 1..pagerCount, dipilih di HP
+  // saat cetak struk dapur. 0 = fitur mati. pagerOff = csv nomor rusak/hilang.
+  pagerCount: number;
+  pagerOff: string;
 };
 
 const DEFAULTS: Settings = {
@@ -43,6 +47,8 @@ const DEFAULTS: Settings = {
   paymentMethods: "TUNAI,QRIS,TRANSFER,SPLIT",
   qrisStatic: "",
   qrisBackup: "",
+  pagerCount: 0,
+  pagerOff: "",
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -65,6 +71,8 @@ export async function getSettings(): Promise<Settings> {
     paymentMethods: map.paymentMethods || DEFAULTS.paymentMethods,
     qrisStatic: map.qrisStatic ?? DEFAULTS.qrisStatic,
     qrisBackup: map.qrisBackup ?? DEFAULTS.qrisBackup,
+    pagerCount: numOr(map.pagerCount, DEFAULTS.pagerCount),
+    pagerOff: map.pagerOff ?? DEFAULTS.pagerOff,
   };
 }
 

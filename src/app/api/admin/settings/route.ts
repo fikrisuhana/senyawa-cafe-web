@@ -19,6 +19,8 @@ const ALLOWED = [
   "paymentMethods", // metode bayar yang tampil di kasir (WAJIB di sini, lihat bug shiftHours)
   "qrisStatic", // QRIS statis toko (GoPay Merchant) → QR bernominal di kasir
   "qrisBackup", // QRIS cadangan (mis. BCA) → mode QRIS Statis di HP
+  "pagerCount", // jumlah alat panggil (0 = mati)
+  "pagerOff", // csv nomor alat yang rusak/hilang
 ] as const;
 
 export async function PUT(req: Request) {
@@ -52,6 +54,16 @@ export async function PUT(req: Request) {
     patch.qrisBackup = patch.qrisBackup.trim();
     const err = patch.qrisBackup ? validateQris(patch.qrisBackup) : null;
     if (err) return NextResponse.json({ error: `QRIS cadangan tidak valid: ${err}` }, { status: 400 });
+  }
+  if (patch.pagerCount !== undefined) {
+    const n = Number(patch.pagerCount);
+    if (!patch.pagerCount.trim() || !Number.isInteger(n) || n < 0 || n > 99)
+      return NextResponse.json({ error: "Jumlah alat panggil harus 0–99" }, { status: 400 });
+    patch.pagerCount = String(n);
+  }
+  if (patch.pagerOff !== undefined) {
+    const off = patch.pagerOff.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 99);
+    patch.pagerOff = [...new Set(off)].sort((a, b) => a - b).join(",");
   }
   await setSettings(patch as any);
   return NextResponse.json({ ok: true });

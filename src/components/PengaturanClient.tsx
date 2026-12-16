@@ -18,12 +18,8 @@ export default function PengaturanClient({ settings }: { settings: Settings }) {
     storeName: settings.storeName,
     logoEmoji: settings.logoEmoji,
     logoImage: settings.logoImage,
-    openHour: String(settings.openHour),
-    closeHour: String(settings.closeHour),
-    dayCutoffHour: String(settings.dayCutoffHour),
     quickCash: settings.quickCash,
     shifts: settings.shifts,
-    shiftHours: settings.shiftHours,
     kasAwal: String(settings.kasAwal),
     paymentMethods: settings.paymentMethods,
     qrisStatic: settings.qrisStatic,
@@ -174,43 +170,9 @@ export default function PengaturanClient({ settings }: { settings: Settings }) {
               Jika file logo gambar diunggah, gambar akan dipakai di header navigasi, halaman login, dan cetak struk.
             </p>
 
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Jam Buka (0-23)</label>
-                <input
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 font-mono text-center font-bold"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={f.openHour}
-                  onChange={(e) => set("openHour", e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Jam Tutup (0-23)</label>
-                <input
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 font-mono text-center font-bold"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={f.closeHour}
-                  onChange={(e) => set("closeHour", e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Pemisah Hari Usaha</label>
-                <input
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 font-mono text-center font-bold"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={f.dayCutoffHour}
-                  onChange={(e) => set("dayCutoffHour", e.target.value)}
-                />
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-400 bg-slate-50 p-3 rounded-lg border border-slate-100">
-              💡 Buka lewat tengah malam: transaksi sebelum jam pemisah hari (mis. jam 05:00 pagi) tetap dicatat sebagai omzet hari usaha kemarin.
+            <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+              Jam operasional: <strong>{settings.openTime && settings.closeTime ? `${settings.openTime} sampai ${settings.closeTime}` : "belum diatur"}</strong>
+              {settings.shiftSplit && <> · ganti shift {settings.shiftSplit}</>}. Diatur dari timetable (Pengaturan Kasir). Hari usaha dan shift mengikuti otomatis.
             </p>
           </section>
         )}
@@ -295,19 +257,6 @@ export default function PengaturanClient({ settings }: { settings: Settings }) {
               />
               <p className="mt-1 text-[11px] text-slate-400">
                 Kosongkan jika tidak memakai shift kerja. Contoh: <code>Pagi,Malam</code> atau <code>Siang,Sore,Malam</code>.
-              </p>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Rentang Jam Shift Absensi</label>
-              <input
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 font-mono"
-                value={f.shiftHours}
-                onChange={(e) => set("shiftHours", e.target.value)}
-                placeholder="8-16,16-24"
-              />
-              <p className="mt-1 text-[11px] text-slate-400">
-                Otomatis memilih tab shift yang sedang aktif di layar absensi. Contoh 2 shift: <code>8-16,16-24</code> (Pagi 08–16, Malam 16–24; hari usaha tutup jam 00.00).
               </p>
             </div>
 

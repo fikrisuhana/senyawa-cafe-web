@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { setSettings, parsePaymentMethods } from "@/lib/settings";
+import { getSettings, setSettings, parsePaymentMethods } from "@/lib/settings";
+import { buildSchedule, parseTime } from "@/lib/schedule";
 import { validateQris } from "@/lib/qris";
 
 const ALLOWED = [
@@ -8,6 +9,9 @@ const ALLOWED = [
   "logoImage",
   "openHour",
   "closeHour",
+  "openTime", // jam operasional HH:MM → hari usaha & shift otomatis
+  "closeTime",
+  "shiftSplit",
   "dayCutoffHour",
   "receiptHeader",
   "receiptFooter",
@@ -64,6 +68,27 @@ export async function PUT(req: Request) {
   if (patch.pagerOff !== undefined) {
     const off = patch.pagerOff.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 99);
     patch.pagerOff = [...new Set(off)].sort((a, b) => a - b).join(",");
+  }
+  if (["openTime", "closeTime", "shiftSplit"].some((k) => patch[k] !== undefined)) {
+    for (const [k, label] of [["openTime", "Jam buka"], ["closeTime", "Jam tutup"], ["shiftSplit", "Jam ganti shift"]]) {
+      if (patch[k] === undefined) continue;
+      patch[k] = patch[k].trim();
+      if (patch[k] && parseTime(patch[k]) === null) return NextResponse.json({ error: `${label} harus format JJ:MM, mis. 23:30` }, { status: 400 });
+    }
+  }
+  const eff = { ...(await getSettings()), ...patch };
+  if (!!eff.openTime !== !!eff.closeTime) return NextResponse.json({ error: "Isi jam buka dan jam tutup" }, { status: 400 });
+  const sched = buildSchedule(eff);
+  if (sched) {
+    if (eff.shiftSplit && sched.shifts.length < 2)
+      return NextResponse.json({ error: "Jam ganti shift harus di antara jam buka dan jam tutup" }, { status: 400 });
+    // Turunan jam bulat untuk aplikasi HP versi lama (≤1.7.0).
+    const h = (m: number) => Math.floor(m / 60);
+    patch.openHour = String(h(sched.open));
+    patch.closeHour = String(h(sched.close) % 24);
+    patch.dayCutoffHour = String(h(sched.cutoff));
+    const split = sched.shifts.length > 1 ? h(sched.shifts[0].end) % 24 : 0;
+    patch.shiftHours = split ? `${h(sched.open)}-${split},${split}-24` : "0-0,0-24";
   }
   await setSettings(patch as any);
   return NextResponse.json({ ok: true });

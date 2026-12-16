@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { getSettings, parseShifts } from "@/lib/settings";
+import { activeShifts, getSettings } from "@/lib/settings";
 import { todayKey, labelHari } from "@/lib/bizday";
 import AbsenClient, { type EmpRow } from "@/components/AbsenClient";
 import { UserCheck } from "lucide-react";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AbsenPage() {
   const settings = await getSettings();
   const today = todayKey(settings.dayCutoffHour);
-  const shifts = parseShifts(settings.shifts);
+  const shifts = activeShifts(settings);
 
   // Staf belanja cuma absen DIRI SENDIRI: akun dicocokkan ke karyawan bernama sama.
   const user = await getSession();

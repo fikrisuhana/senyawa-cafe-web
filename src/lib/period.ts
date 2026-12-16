@@ -52,7 +52,9 @@ export function resolvePeriod(
 
   // mode rentang — preset (konsisten dgn Dashboard Spreadsheet: N hari berakhir hari ini)
   const now = new Date();
-  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Acuan = hari usaha berjalan (lewat tengah malam masih malam yang sama).
+  const [ty, tm, td] = today.split("-").map(Number);
+  const t = new Date(ty, tm - 1, td);
   const back = (n: number) => {
     const d = new Date(t);
     d.setDate(d.getDate() - n);

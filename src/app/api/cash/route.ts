@@ -3,7 +3,7 @@ import { syncOpsToSheet } from "@/lib/gsheet";
 import { prisma } from "@/lib/db";
 import { getAuthFromRequest } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { businessDateKey } from "@/lib/bizday";
+import { resolveSale } from "@/lib/saledate";
 
 // Catatan kas untuk KASIR (mis. beli es hari ini).
 // Body: { type, amount, category?, note?, clientId?, businessDate? }.
@@ -39,10 +39,11 @@ export async function POST(req: Request) {
   }
 
   const settings = await getSettings();
+  // Dari HP: tanggalnya dipakai apa adanya (bisa antrean offline hari lain).
   const businessDate =
     typeof b.businessDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.businessDate)
       ? b.businessDate
-      : businessDateKey(new Date(), settings.dayCutoffHour);
+      : (await resolveSale(new Date(), settings)).businessDate;
 
   const e = await prisma.cashEntry.create({
     data: {

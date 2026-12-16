@@ -5,7 +5,7 @@ import { getAuthFromRequest } from "@/lib/auth";
 import { appendTransactionToSheet, updateTrxFieldsInSheet } from "@/lib/gsheet";
 import { getSettings } from "@/lib/settings";
 import { businessDateKey } from "@/lib/bizday";
-import { shiftRanges, shiftNameForHour } from "@/lib/shifts";
+import { resolveSale } from "@/lib/saledate";
 import { SPLIT, parseSplit, payParts, type PayPart } from "@/lib/payments";
 import { priceMap, recipeCost } from "@/lib/cost";
 
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
   // Idempotency: kalau transaksi dgn clientId ini sudah pernah masuk, balikin yang lama.
   if (clientId) {
     const dup = await prisma.transaction.findUnique({ where: { clientId } });
-    if (dup) return NextResponse.json({ ok: true, id: dup.id, code: dup.code, duplicate: true });
+    if (dup) return NextResponse.json({ ok: true, id: dup.id, code: dup.code, businessDate: dup.businessDate, duplicate: true });
   }
 
   const settings = await getSettings();
@@ -113,13 +113,8 @@ export async function POST(req: Request) {
   // kesync belakangan tetap masuk ke shift & hari usaha yang benar.
   const soldAtRaw = body.createdAt ? new Date(String(body.createdAt)) : now;
   const soldAt = isNaN(soldAtRaw.getTime()) ? now : soldAtRaw;
-  // businessDate dari HP kalau formatnya benar (sama pola dgn /api/cash & /api/attendance).
-  const businessDate =
-    typeof body.businessDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.businessDate)
-      ? body.businessDate
-      : businessDateKey(soldAt, settings.dayCutoffHour);
-  // Shift dari jam JUAL asli (Setting shiftHours, mis. Pagi 8-16 / Malam 16-24).
-  const shift = shiftNameForHour(soldAt.getHours(), await shiftRanges());
+  // Hari usaha & shift dari jam JUAL asli; lewat jam tutup + sudah Tutup Kasir → hari berikutnya.
+  const { businessDate, shift } = await resolveSale(soldAt, settings, body.businessDate);
 
   // Harga bahan (per satuan dasar) untuk menu ber-HPP otomatis.
   const prices = await priceMap();
@@ -282,7 +277,7 @@ export async function POST(req: Request) {
     // Auto-ekspor ke Google Sheet (non-blocking; kalau tak dikonfigurasi → no-op).
     appendTransactionToSheet(result.id).catch(() => {});
 
-    return NextResponse.json({ ok: true, code: result.code, id: result.id });
+    return NextResponse.json({ ok: true, code: result.code, id: result.id, businessDate: result.businessDate });
   } catch (e: any) {
     return NextResponse.json(
       { error: e?.message || "Gagal menyimpan transaksi" },

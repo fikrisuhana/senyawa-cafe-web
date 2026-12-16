@@ -22,7 +22,8 @@ export function businessDateRange(
   cutoffHour: number
 ): { start: Date; end: Date } {
   const [y, m, d] = key.split("-").map(Number);
-  const start = new Date(y, m - 1, d, cutoffHour, 0, 0, 0);
+  // cutoffHour boleh pecahan (7.5 = 07:30).
+  const start = new Date(new Date(y, m - 1, d).getTime() + cutoffHour * 3600 * 1000);
   const end = new Date(start.getTime() + 24 * 3600 * 1000);
   return { start, end };
 }

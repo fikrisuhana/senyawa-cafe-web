@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   d.setDate(d.getDate() - 30);
   const since = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-  const [menus, vouchers, packaging, employees, settings, attendances] = await Promise.all([
+  const [menus, vouchers, packaging, employees, settings, attendances, lastClosing] = await Promise.all([
     prisma.menuItem.findMany({
       orderBy: { sortOrder: "asc" },
       include: {
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
     prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.setting.findMany(),
     prisma.attendance.findMany({ where: { businessDate: { gte: since } }, orderBy: { clockIn: "asc" } }),
+    prisma.cashClosing.findFirst({ orderBy: { createdAt: "desc" }, select: { businessDate: true, createdAt: true } }),
   ]);
 
   return NextResponse.json({
@@ -47,6 +48,7 @@ export async function GET(req: Request) {
     packaging,
     employees,
     settings,
+    lastClosing, // HP: transaksi setelah Tutup Kasir masuk hitungan hari berikutnya
     attendances: attendances.map((a) => ({
       employeeName: a.employeeName,
       businessDate: a.businessDate,

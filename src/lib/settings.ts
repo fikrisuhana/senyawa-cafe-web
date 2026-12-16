@@ -1,13 +1,19 @@
 import { prisma } from "./db";
 import { PAYMENT_METHOD_OPTIONS } from "./payments";
+import { buildSchedule } from "./schedule";
 
 export type Settings = {
   storeName: string;
   logoEmoji: string;
   logoImage: string; // data URL (kosong = pakai emoji)
-  openHour: number;
+  openHour: number; // lama (jam bulat) — diganti openTime/closeTime
   closeHour: number;
-  dayCutoffHour: number;
+  // JAM OPERASIONAL "HH:MM" (tutup boleh lewat tengah malam). Terisi dua-duanya → hari
+  // usaha, pemisah hari & shift dihitung otomatis (lib/schedule).
+  openTime: string;
+  closeTime: string;
+  shiftSplit: string; // "HH:MM" ganti shift; kosong = satu shift
+  dayCutoffHour: number; // otomatis (boleh pecahan) kalau jam operasional terisi
   receiptHeader: string;
   receiptFooter: string;
   quickCash: string; // csv nominal, "pas" = tepat total
@@ -36,6 +42,9 @@ const DEFAULTS: Settings = {
   logoImage: "",
   openHour: 7,
   closeHour: 3,
+  openTime: "",
+  closeTime: "",
+  shiftSplit: "",
   dayCutoffHour: 6,
   receiptHeader: "",
   receiptFooter: "Terima kasih!",
@@ -54,13 +63,17 @@ const DEFAULTS: Settings = {
 export async function getSettings(): Promise<Settings> {
   const rows = await prisma.setting.findMany();
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const sched = buildSchedule(map);
   return {
     storeName: map.storeName ?? DEFAULTS.storeName,
     logoEmoji: map.logoEmoji ?? DEFAULTS.logoEmoji,
     logoImage: map.logoImage ?? DEFAULTS.logoImage,
     openHour: numOr(map.openHour, DEFAULTS.openHour),
     closeHour: numOr(map.closeHour, DEFAULTS.closeHour),
-    dayCutoffHour: numOr(map.dayCutoffHour, DEFAULTS.dayCutoffHour),
+    openTime: map.openTime ?? DEFAULTS.openTime,
+    closeTime: map.closeTime ?? DEFAULTS.closeTime,
+    shiftSplit: map.shiftSplit ?? DEFAULTS.shiftSplit,
+    dayCutoffHour: sched ? sched.cutoff / 60 : numOr(map.dayCutoffHour, DEFAULTS.dayCutoffHour),
     receiptHeader: map.receiptHeader ?? DEFAULTS.receiptHeader,
     receiptFooter: map.receiptFooter ?? DEFAULTS.receiptFooter,
     quickCash: map.quickCash ?? DEFAULTS.quickCash,
@@ -80,6 +93,11 @@ export async function getSettings(): Promise<Settings> {
 export function parsePaymentMethods(csv: string): string[] {
   const set = new Set(csv.split(",").map((s) => s.trim().toUpperCase()));
   return PAYMENT_METHOD_OPTIONS.filter((m) => set.has(m));
+}
+
+/** Shift yang dipakai SEKARANG (buka satu shift → cuma itu). Riwayat tetap pakai parseShifts. */
+export function activeShifts(s: Settings): string[] {
+  return buildSchedule(s)?.shifts.map((x) => x.name) ?? parseShifts(s.shifts);
 }
 
 /** Parse "Sore,Malam" → ["Sore","Malam"]. */

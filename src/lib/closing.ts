@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { getSettings } from "./settings";
 import { businessDateKey } from "./bizday";
 import { cashPortion } from "./payments";
+import { buildSchedule, isPastClose, nextKey } from "./schedule";
 
 /**
  * Hitung uang laci SEHARUSNYA untuk tutup kasir sekarang:
@@ -11,7 +12,17 @@ import { cashPortion } from "./payments";
  */
 export async function expectedCash(now = new Date()) {
   const settings = await getSettings();
-  const businessDate = businessDateKey(now, settings.dayCutoffHour);
+  let businessDate = businessDateKey(now, settings.dayCutoffHour);
+  // Sudah lewat jam tutup & ada penjualan/kas yang masuk hitungan besok → yang ditutup = besok.
+  const sched = buildSchedule(settings);
+  if (sched && isPastClose(now, sched)) {
+    const next = nextKey(businessDate);
+    const [t, c] = await Promise.all([
+      prisma.transaction.count({ where: { businessDate: next } }),
+      prisma.cashEntry.count({ where: { businessDate: next } }),
+    ]);
+    if (t + c > 0) businessDate = next;
+  }
   const last = await prisma.cashClosing.findFirst({ where: { businessDate }, orderBy: { createdAt: "desc" } });
   const since = last?.createdAt ?? new Date(0);
   const [txs, entries] = await Promise.all([

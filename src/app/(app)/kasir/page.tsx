@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getSettings, parseQuickCash, parsePaymentMethods } from "@/lib/settings";
-import { todayKey, businessDateRange, labelHari } from "@/lib/bizday";
+import { todayKey, labelHari } from "@/lib/bizday";
 import { rupiah } from "@/lib/format";
 import PosClient, { type PosMenu } from "@/components/PosClient";
 
@@ -50,9 +50,8 @@ export default async function KasirPage() {
 
   // Ringkas penjualan hari usaha ini untuk header.
   const key = todayKey(settings.dayCutoffHour);
-  const { start, end } = businessDateRange(key, settings.dayCutoffHour);
   const agg = await prisma.transaction.aggregate({
-    where: { createdAt: { gte: start, lt: end } },
+    where: { businessDate: key, status: { not: "VOID" } },
     _sum: { total: true },
     _count: true,
   });

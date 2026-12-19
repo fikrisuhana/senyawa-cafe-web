@@ -6,6 +6,7 @@ import { appendTransactionToSheet, updateTrxFieldsInSheet } from "@/lib/gsheet";
 import { getSettings } from "@/lib/settings";
 import { businessDateKey } from "@/lib/bizday";
 import { resolveSale } from "@/lib/saledate";
+import { voucherDiscount, voucherMenusLabel } from "@/lib/voucher";
 import { SPLIT, parseSplit, payParts, type PayPart } from "@/lib/payments";
 import { priceMap, recipeCost } from "@/lib/cost";
 
@@ -72,6 +73,7 @@ export async function GET(req: Request) {
         subtotal: i.subtotal,
         variants: i.variants,
         note: i.note,
+        discount: i.discount,
       })),
     })),
   });
@@ -132,7 +134,10 @@ export async function POST(req: Request) {
 
       let gross = 0;
       let costTotal = 0;
-      const txItems = [];
+      const txItems: {
+        name: string; category: string; price: number; cost: number; qty: number;
+        subtotal: number; variants: string | null; note: string | null; discount?: number;
+      }[] = [];
       // Akumulasi kebutuhan kemasan
       const packNeed = new Map<string, number>();
 
@@ -193,7 +198,10 @@ export async function POST(req: Request) {
         if (v.validUntil && now > v.validUntil) throw new Error(`Voucher ${v.name} sudah kadaluarsa`);
         if (v.maxUses != null && v.usedCount >= v.maxUses)
           throw new Error(`Voucher ${v.name} sudah habis kuota`);
-        discount = v.type === "PERCENT" ? Math.round((gross * v.value) / 100) : v.value;
+        const r = voucherDiscount(v, txItems);
+        if (!r.matched) throw new Error(`Voucher ${v.name} cuma untuk ${voucherMenusLabel(v.menuNames)}`);
+        discount = r.total;
+        r.perLine.forEach((d, i) => (txItems[i].discount = d));
         voucherName = v.name;
         usedVoucherId = v.id;
       } else if (manualDiscount > 0) {

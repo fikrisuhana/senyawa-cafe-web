@@ -19,6 +19,7 @@ import {
   Layers,
 } from "lucide-react";
 import QrisPayModal from "@/components/QrisPayModal";
+import { voucherDiscount, voucherMenusLabel } from "@/lib/voucher";
 
 export type PosOption = { id: string; name: string; priceDelta: number };
 export type PosGroup = {
@@ -38,7 +39,7 @@ export type PosMenu = {
 };
 
 type QuickCash = { label: string; value: number };
-export type PosVoucher = { id: string; name: string; type: "PERCENT" | "NOMINAL"; value: number };
+export type PosVoucher = { id: string; name: string; type: "PERCENT" | "NOMINAL"; value: number; menuNames: string[] };
 type CartLine = {
   key: string;
   menu: PosMenu;
@@ -101,8 +102,9 @@ export default function PosClient({
 
   const voucher = vouchers.find((v) => v.id === voucherId) || null;
   let discount = 0;
-  if (voucher) {
-    discount = voucher.type === "PERCENT" ? Math.round((gross * voucher.value) / 100) : voucher.value;
+  const vr = voucher ? voucherDiscount(voucher, lines.map((l) => ({ name: l.menu.name, qty: l.qty, subtotal: l.unitPrice * l.qty }))) : null;
+  if (voucher && vr) {
+    discount = vr.total;
   } else if (manualDiscount) {
     discount = Number(manualDiscount) || 0;
   }
@@ -369,10 +371,13 @@ export default function PosClient({
           <option value="">— Tanpa Voucher Promo —</option>
           {vouchers.map((v) => (
             <option key={v.id} value={v.id}>
-              {v.name} ({v.type === "PERCENT" ? `${v.value}%` : rupiah(v.value)})
+              {v.name} ({v.type === "PERCENT" ? `${v.value}%` : rupiah(v.value)}{v.menuNames.length ? ` · ${voucherMenusLabel(v.menuNames)}` : ""})
             </option>
           ))}
         </select>
+        {voucher && vr && !vr.matched && (
+          <p className="text-xs font-medium text-amber-700">Voucher ini cuma untuk {voucherMenusLabel(voucher.menuNames)}.</p>
+        )}
         {!voucherId && (
           <input
             className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500 font-mono"

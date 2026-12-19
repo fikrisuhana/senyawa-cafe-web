@@ -171,6 +171,7 @@ model TransactionItem {
   subtotal      Int
   variants      String? // nama varian terpilih, mis. "Dingin, Double shot"
   note          String? // catatan per item (mis. "less sugar")
+  discount      Int         @default(0) // potongan voucher per menu untuk baris ini
 }
 
 // Karyawan (lepas dari akun login — 3 orang bisa gantian pakai 1 akun kasir).
@@ -224,6 +225,7 @@ model Voucher {
   usedCount  Int       @default(0)
   validFrom  DateTime? // null = tak dibatasi
   validUntil DateTime? // null = tak dibatasi (disimpan akhir hari)
+  menuNames  String[]  @default([]) // kosong = potong total nota; isi = cuma menu ini (lib/voucher)
   createdAt  DateTime  @default(now())
 }
 

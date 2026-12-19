@@ -43,6 +43,7 @@ export type VoucherIn = {
   maxUses: number | null;
   validFrom: string | null; // YYYY-MM-DD
   validUntil: string | null;
+  menuNames: string[]; // kosong = potong total nota
 };
 
 export function cleanVouchers(raw: unknown): VoucherIn[] {
@@ -66,6 +67,7 @@ export function cleanVouchers(raw: unknown): VoucherIn[] {
       maxUses: Number.isFinite(mu) && mu > 0 ? Math.round(mu) : null,
       validFrom: day(r.validFrom),
       validUntil: day(r.validUntil),
+      menuNames: Array.isArray(r.menuNames) ? [...new Set(r.menuNames.map((n) => String(n ?? "").trim()).filter(Boolean))].slice(0, 300) : [],
     });
   }
   return out;
@@ -92,6 +94,7 @@ export async function applyVouchers(list: VoucherIn[], opts: { dryRun?: boolean 
       maxUses: v.maxUses,
       validFrom: v.validFrom ? new Date(v.validFrom + "T00:00:00") : null,
       validUntil: v.validUntil ? new Date(v.validUntil + "T23:59:59") : null,
+      menuNames: v.menuNames,
     };
     const c = byName.get(v.name);
     if (!c) {
@@ -103,7 +106,8 @@ export async function applyVouchers(list: VoucherIn[], opts: { dryRun?: boolean 
       c.active !== v.active ||
       (c.maxUses ?? null) !== v.maxUses ||
       dayOf(c.validFrom) !== v.validFrom ||
-      dayOf(c.validUntil) !== v.validUntil
+      dayOf(c.validUntil) !== v.validUntil ||
+      c.menuNames.join("\n") !== v.menuNames.join("\n")
     ) {
       stats.voucherUpdated++;
       writes.push(() => prisma.voucher.update({ where: { id: c.id }, data }));
@@ -129,6 +133,7 @@ export async function exportVouchers() {
     usedCount: v.usedCount,
     validFrom: dayOf(v.validFrom),
     validUntil: dayOf(v.validUntil),
+    menuNames: v.menuNames,
   }));
 }
 

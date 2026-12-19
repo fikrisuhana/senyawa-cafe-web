@@ -68,6 +68,12 @@ export default async function ReceiptPage({
               <div className="text-[11px] text-slate-500">
                 {it.qty} × {rupiah(it.price)}
               </div>
+              {it.discount > 0 && (
+                <div className="flex justify-between text-[11px] text-slate-500">
+                  <span>Diskon</span>
+                  <span>−{rupiah(it.discount)}</span>
+                </div>
+              )}
             </div>
           ))}
         </div>

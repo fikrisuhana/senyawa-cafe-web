@@ -54,8 +54,11 @@ export async function PUT(req: Request) {
     : [];
   const dryRun = b?.dryRun === true;
   const stats = await applyMenu(items, packagings, { dryRun, renames, removePackagings });
-  // vouchers ada di kiriman (boleh kosong) = voucher diatur pusat.
-  const vStats = Array.isArray(b?.vouchers) ? await applyVouchers(cleanVouchers(b.vouchers), { dryRun }) : null;
+  // vouchers ada di kiriman (boleh kosong) = voucher diatur pusat. Voucher per menu dikirim
+  // terpisah (menuVouchers) supaya kasir versi lama tak salah memakainya untuk seluruh nota.
+  const vStats = Array.isArray(b?.vouchers) || Array.isArray(b?.menuVouchers)
+    ? await applyVouchers(cleanVouchers([...(Array.isArray(b?.vouchers) ? b.vouchers : []), ...(Array.isArray(b?.menuVouchers) ? b.menuVouchers : [])]), { dryRun })
+    : null;
   if (!dryRun && stats.created || stats.updated || stats.deactivated) void syncCatalogToSheet();
   return NextResponse.json({ ok: true, dryRun, ...stats, ...(vStats || {}) });
 }

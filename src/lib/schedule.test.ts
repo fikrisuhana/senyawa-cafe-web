@@ -24,3 +24,14 @@ test("puasa dua shift lewat tengah malam",()=>{const s=buildSchedule({openTime:"
 test("batas & salah isi",()=>{assert.equal(buildSchedule({openTime:"",closeTime:"23:30"}),null); assert.equal(parseTime("25:00"),null); assert.equal(parseTime("24:30"),null);
  assert.equal(buildSchedule({openTime:"09:00",closeTime:"00:00"})!.close,1440); assert.equal(buildSchedule({openTime:"09:00",closeTime:"24:00"})!.close,1440);
  const d=buildSchedule({openTime:"00:00",closeTime:"24:00"})!; assert.equal(d.cutoff,0); assert.equal(buildSchedule({openTime:"04:00",closeTime:"18:00"})!.cutoff,0)});
+
+import { voucherDiscount } from "./voucher";
+test("voucher per menu", () => {
+  const lines = [{ name: "Kopi Susu", qty: 2, subtotal: 36000 }, { name: "Roti", qty: 1, subtotal: 12000 }];
+  assert.deepEqual(voucherDiscount({ type: "PERCENT", value: 10 }, lines), { total: 4800, perLine: [0, 0], matched: true });
+  assert.deepEqual(voucherDiscount({ type: "PERCENT", value: 15, menuNames: ["Kopi Susu"] }, lines), { total: 5400, perLine: [5400, 0], matched: true });
+  assert.deepEqual(voucherDiscount({ type: "NOMINAL", value: 5000, menuNames: ["Kopi Susu", "Roti"] }, lines), { total: 15000, perLine: [10000, 5000], matched: true });
+  assert.deepEqual(voucherDiscount({ type: "NOMINAL", value: 20000, menuNames: ["Roti"] }, lines), { total: 12000, perLine: [0, 12000], matched: true });
+  assert.equal(voucherDiscount({ type: "NOMINAL", value: 5000, menuNames: ["Teh"] }, lines).matched, false);
+  assert.equal(voucherDiscount({ type: "NOMINAL", value: 99000 }, lines).total, 48000);
+});

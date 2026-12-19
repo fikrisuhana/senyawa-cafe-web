@@ -81,6 +81,7 @@ export default async function KasirPage() {
           name: v.name,
           type: v.type as "PERCENT" | "NOMINAL",
           value: v.value,
+          menuNames: v.menuNames,
         }))}
       />
     </div>

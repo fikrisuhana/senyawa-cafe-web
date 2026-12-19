@@ -32,7 +32,12 @@ export async function GET(req: Request) {
         },
       },
     }),
-    prisma.voucher.findMany({ orderBy: { name: "asc" } }),
+    // Voucher per menu cuma untuk aplikasi yang paham (?fitur=voucher-menu); versi lama
+    // akan memotong seluruh nota, jadi tidak dikirim ke sana.
+    prisma.voucher.findMany({
+      where: new URL(req.url).searchParams.get("fitur")?.split(",").includes("voucher-menu") ? {} : { menuNames: { isEmpty: true } },
+      orderBy: { name: "asc" },
+    }),
     prisma.packaging.findMany({ orderBy: { name: "asc" } }),
     prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.setting.findMany(),

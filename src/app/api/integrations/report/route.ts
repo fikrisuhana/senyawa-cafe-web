@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
  * Laporan outlet ini untuk DASHBOARD PUSAT (aplikasi timetable). X-Integration-Key.
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD (hari usaha) →
  *   days[]: per hari penjualan (omzet, trx, diskon, modal, per metode bayar), kas masuk/keluar, biaya owner
- *   items[]: terlaris (qty & omzet), categories[], stockLow[] (bahan di bawah minimum).
+ *   items[]: terlaris (qty & omzet), categories[], stockLow[] (bahan di bawah minimum), vouchers[] (promo terpakai: kali, potongan).
  * Angka sama dengan halaman Keuangan/Rekap web kasir (transaksi VOID tidak dihitung).
  */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -76,6 +76,7 @@ export async function GET(req: Request) {
         costTotal: true,
         payment: true,
         payments: true,
+        voucherName: true,
         items: { select: { name: true, category: true, qty: true, subtotal: true, cost: true } },
       },
     }),
@@ -95,6 +96,8 @@ export async function GET(req: Request) {
   const day = (d: string) => days.get(d) || (days.set(d, emptyDay(d)), days.get(d)!);
   const items = new Map<string, { name: string; category: string; qty: number; omzet: number }>();
   const cats = new Map<string, { category: string; qty: number; omzet: number }>();
+  // Voucher/promo terpakai di periode ini (transaksi VOID tak dihitung → kuota yang dikembalikan tak ikut).
+  const vouchers = new Map<string, { name: string; count: number; discount: number; omzet: number }>();
 
   for (const t of txs) {
     const d = day(t.businessDate);
@@ -104,6 +107,13 @@ export async function GET(req: Request) {
     d.discount += t.discount;
     d.cost += t.costTotal;
     for (const p of payParts(t)) d[bucketOf(p.method)] += p.amount;
+    if (t.voucherName) {
+      const v = vouchers.get(t.voucherName) || { name: t.voucherName, count: 0, discount: 0, omzet: 0 };
+      v.count++;
+      v.discount += t.discount;
+      v.omzet += t.total;
+      vouchers.set(t.voucherName, v);
+    }
     for (const it of t.items) {
       if (!it.cost) d.zeroCost += it.qty;
       const cat = it.category || "LAINNYA";
@@ -139,6 +149,7 @@ export async function GET(req: Request) {
     days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
     items: [...items.values()].sort((a, b) => b.qty - a.qty),
     categories: [...cats.values()].sort((a, b) => b.omzet - a.omzet),
+    vouchers: [...vouchers.values()].sort((a, b) => b.count - a.count),
     stock: packs,
     closings: closings.map((c) => ({
       id: c.id,

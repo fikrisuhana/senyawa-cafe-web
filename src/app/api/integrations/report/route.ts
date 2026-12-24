@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
  * Laporan outlet ini untuk DASHBOARD PUSAT (aplikasi timetable). X-Integration-Key.
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD (hari usaha) →
  *   days[]: per hari penjualan (omzet, trx, diskon, modal, per metode bayar), kas masuk/keluar, biaya owner
- *   items[]: terlaris (qty, omzet & HPP), categories[], stockLow[] (bahan di bawah minimum), vouchers[] (promo terpakai: kali, potongan).
+ *   items[]: terlaris (qty, omzet & HPP), categories[], stockLow[] (bahan di bawah minimum), vouchers[] (promo terpakai: kali, potongan), voids[] (dibatalkan per orang).
  * Angka sama dengan halaman Keuangan/Rekap web kasir (transaksi VOID tidak dihitung).
  */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
         items: { select: { name: true, category: true, qty: true, subtotal: true, cost: true } },
       },
     }),
-    prisma.transaction.groupBy({ by: ["businessDate"], where: { businessDate: bd, status: "VOID" }, _count: true }),
+    prisma.transaction.findMany({ where: { businessDate: bd, status: "VOID" }, select: { businessDate: true, total: true, voidedBy: true } }),
     prisma.cashEntry.findMany({ where: { businessDate: bd }, select: { businessDate: true, type: true, amount: true } }),
     prisma.purchase.findMany({ where: { businessDate: bd }, select: { id: true, businessDate: true, category: true, total: true } }),
     prisma.packaging.findMany({ select: { name: true, unit: true, stock: true, minStock: true }, orderBy: { name: "asc" } }),
@@ -128,7 +128,16 @@ export async function GET(req: Request) {
       cats.set(cat, c);
     }
   }
-  for (const v of voids) day(v.businessDate).void = v._count;
+  // Pembatalan per orang (nama yang tercatat membatalkan).
+  const voidBy = new Map<string, { name: string; count: number; total: number }>();
+  for (const v of voids) {
+    day(v.businessDate).void++;
+    const name = v.voidedBy || "Tidak tercatat";
+    const x = voidBy.get(name) || { name, count: 0, total: 0 };
+    x.count++;
+    x.total += v.total;
+    voidBy.set(name, x);
+  }
   for (const e of entries) {
     if (e.type === "MASUK") day(e.businessDate).kasMasuk += e.amount;
     else day(e.businessDate).kasKeluar += e.amount;
@@ -151,6 +160,7 @@ export async function GET(req: Request) {
     items: [...items.values()].sort((a, b) => b.qty - a.qty),
     categories: [...cats.values()].sort((a, b) => b.omzet - a.omzet),
     vouchers: [...vouchers.values()].sort((a, b) => b.count - a.count),
+    voids: [...voidBy.values()].sort((a, b) => b.total - a.total),
     stock: packs,
     closings: closings.map((c) => ({
       id: c.id,

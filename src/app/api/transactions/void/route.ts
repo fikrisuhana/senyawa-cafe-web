@@ -7,8 +7,20 @@ export async function POST(req: Request) {
   const user = await getAuthFromRequest(req);
   if (!user) return NextResponse.json({ error: "Belum login" }, { status: 401 });
 
-  const { id, clientId, reason } = await req.json().catch(() => ({}));
+  const { id, clientId, reason, by } = await req.json().catch(() => ({}));
   if (!id && !clientId) return NextResponse.json({ error: "id transaksi wajib" }, { status: 400 });
+
+  // Alasan WAJIB. Aplikasi HP mewajibkannya di layar; kalau kiriman HP tetap kosong (versi lama / antrean
+  // offline) JANGAN ditolak — di HP sudah terlanjur batal, jadi server harus ikut (kalau tidak, omzet beda).
+  let why = String(reason ?? "").trim().slice(0, 200);
+  const fromApp = (req.headers.get("authorization") || "").toLowerCase().startsWith("bearer ");
+  if (why.length < 3) {
+    if (!fromApp) return NextResponse.json({ error: "Alasan pembatalan wajib diisi (minimal 3 huruf)" }, { status: 400 });
+    why = why || "(tanpa alasan)";
+  }
+  // Nama karyawan yang jaga (dikirim HP) + akun login — satu akun sering dipakai bergantian.
+  const staff = String(by ?? "").trim().slice(0, 60);
+  const voidedBy = staff && staff.toLowerCase() !== user.name.toLowerCase() ? `${staff} (akun ${user.name})` : user.name;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -58,8 +70,8 @@ export async function POST(req: Request) {
         data: {
           status: "VOID",
           voidedAt: new Date(),
-          voidedBy: user.name,
-          voidReason: reason ? String(reason) : null,
+          voidedBy,
+          voidReason: why,
         },
       });
     });

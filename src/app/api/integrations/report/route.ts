@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
  * Laporan outlet ini untuk DASHBOARD PUSAT (aplikasi timetable). X-Integration-Key.
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD (hari usaha) →
  *   days[]: per hari penjualan (omzet, trx, diskon, modal, per metode bayar), kas masuk/keluar, biaya owner
- *   items[]: terlaris (qty & omzet), categories[], stockLow[] (bahan di bawah minimum), vouchers[] (promo terpakai: kali, potongan).
+ *   items[]: terlaris (qty, omzet & HPP), categories[], stockLow[] (bahan di bawah minimum), vouchers[] (promo terpakai: kali, potongan).
  * Angka sama dengan halaman Keuangan/Rekap web kasir (transaksi VOID tidak dihitung).
  */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,7 +94,7 @@ export async function GET(req: Request) {
 
   const days = new Map<string, Day>();
   const day = (d: string) => days.get(d) || (days.set(d, emptyDay(d)), days.get(d)!);
-  const items = new Map<string, { name: string; category: string; qty: number; omzet: number }>();
+  const items = new Map<string, { name: string; category: string; qty: number; omzet: number; cost: number }>();
   const cats = new Map<string, { category: string; qty: number; omzet: number }>();
   // Voucher/promo terpakai di periode ini (transaksi VOID tak dihitung → kuota yang dikembalikan tak ikut).
   const vouchers = new Map<string, { name: string; count: number; discount: number; omzet: number }>();
@@ -117,9 +117,10 @@ export async function GET(req: Request) {
     for (const it of t.items) {
       if (!it.cost) d.zeroCost += it.qty;
       const cat = it.category || "LAINNYA";
-      const x = items.get(it.name) || { name: it.name, category: cat, qty: 0, omzet: 0 };
+      const x = items.get(it.name) || { name: it.name, category: cat, qty: 0, omzet: 0, cost: 0 };
       x.qty += it.qty;
       x.omzet += it.subtotal;
+      x.cost += it.cost * it.qty; // HPP terkunci saat transaksi
       items.set(it.name, x);
       const c = cats.get(cat) || { category: cat, qty: 0, omzet: 0 };
       c.qty += it.qty;

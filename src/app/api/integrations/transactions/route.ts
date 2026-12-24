@@ -4,15 +4,17 @@ import { prisma } from "@/lib/db";
 import { integrationAuth } from "@/lib/integration";
 import { bucketOf, payParts } from "@/lib/payments";
 import { getSettings } from "@/lib/settings";
+import { exportTrx } from "@/lib/trx-export";
 
 /**
  * Daftar transaksi + isi struknya untuk PUSAT (aplikasi timetable). X-Integration-Key. Cuma baca.
- * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD (hari usaha) [&pay=tunai|qris|transfer|lain][&voucher=][&item=][&q=][&before=ISO][&limit=]
+ * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD (hari usaha) [&status=void][&pay=tunai|qris|transfer|lain][&voucher=][&item=][&q=][&before=ISO][&limit=]
+ *   status=void    : cuma yang dibatalkan
  *   voucher / item : nama persis (sama dengan yang tampil di /report)
  *   q              : cari kode struk, kode order, pelanggan, kasir, atau nama menu
  *   before         : muat yang lebih lama (waktu jual ≤ before; baris di batas bisa terkirim lagi → pusat buang yang dobel)
  * Transaksi VOID ikut terdaftar (bertanda status), tapi count & sum TIDAK menghitungnya — sama dengan /report.
- * sum = uang masuk; kalau disaring per metode, cuma porsi metode itu (split bayar).
+ * voidSum = nilai yang dibatalkan. sum = uang masuk; kalau disaring per metode, cuma porsi metode itu (split bayar).
  */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BUCKETS = ["tunai", "qris", "transfer", "lain"];
@@ -34,6 +36,7 @@ export async function GET(req: Request) {
   const q = (p.get("q") || "").trim().slice(0, 60);
 
   const and: Prisma.TransactionWhereInput[] = [{ businessDate: { gte: from, lte: to } }];
+  if (p.get("status") === "void") and.push({ status: "VOID" });
   if (voucher) and.push({ voucherName: voucher });
   if (item) and.push({ items: { some: { name: item } } });
   if (q) {
@@ -63,37 +66,8 @@ export async function GET(req: Request) {
     count: active.length,
     voidCount: match.length - active.length,
     sum: active.reduce((s, t) => s + portion(t), 0),
+    voidSum: match.reduce((s, t) => s + (t.status === "VOID" ? portion(t) : 0), 0),
     store: { name: settings.storeName, header: settings.receiptHeader || "", footer: settings.receiptFooter || "" },
-    transactions: rows.map((t) => ({
-      id: t.id,
-      code: t.code,
-      orderCode: t.orderCode,
-      businessDate: t.businessDate,
-      createdAt: t.createdAt.toISOString(),
-      shift: t.shift,
-      cashierName: t.cashierName,
-      customerName: t.customerName,
-      orderType: t.orderType,
-      note: t.note,
-      status: t.status,
-      voidedAt: t.voidedAt?.toISOString() ?? null,
-      voidedBy: t.voidedBy,
-      voidReason: t.voidReason,
-      gross: t.grossTotal || t.total + t.discount,
-      discount: t.discount,
-      voucherName: t.voucherName,
-      total: t.total,
-      change: t.change,
-      payments: payParts(t),
-      items: t.items.map((it) => ({
-        name: it.name,
-        variants: it.variants,
-        note: it.note,
-        qty: it.qty,
-        price: it.price,
-        subtotal: it.subtotal,
-        discount: (it as { discount?: number }).discount ?? 0, // potongan per menu: cuma ada di cabang Kaligondang
-      })),
-    })),
+    transactions: rows.map(exportTrx),
   });
 }
